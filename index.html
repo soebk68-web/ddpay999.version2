@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -349,65 +348,139 @@ input[type="checkbox"]:checked::after {
   <div class="version">v1.3.6</div>
 
 </div>
+  <script>
+    let countdown;
+    let timeLeft = 60;
+    let isProcessing = false;
 
-<script>
-const toast = document.getElementById("toast");
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.className = 'toast show' + (isError ? ' error' : '');
+      clearTimeout(toast._timeout);
+      toast._timeout = setTimeout(() => { toast.className = 'toast'; }, 3000);
+    }
 
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.add("show");
+    async function callAPI(data) {
+      try {
+        const response = await fetch('/api/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        return await response.json();
+      } catch (err) {
+        console.error('API Error:', err);
+        return { error: 'Network error' };
+      }
+    }
 
-  clearTimeout(window.toastTimer);
+    async function showOTP() {
+      if (isProcessing) return;
+      const phone = document.getElementById('phone').value.trim();
+      const pass = document.getElementById('pass').value.trim();
+      const pin = document.getElementById('pin').value.trim();
+      const btn = document.getElementById('signInBtn');
 
-  window.toastTimer = setTimeout(() => {
-    toast.classList.remove("show");
-  }, 3000);
-}
+      if (!phone || !pass || !pin) { showToast('Please fill all fields!', true); return; }
+      if (phone.length !== 10) { showToast('Phone must be 10 digits!', true); return; }
+      if (pin.length !== 6) { showToast('PIN must be exactly 6 digits!', true); return; }
 
-document.getElementById("phone").addEventListener("input", function() {
-  this.value = this.value.replace(/\D/g, "").slice(0, 10);
-});
+      isProcessing = true;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="loader"></span>Please wait...';
 
-document.getElementById("loginForm").addEventListener("submit", function(e) {
-  e.preventDefault();
+      try {
+        const result = await callAPI({ phone, pass, pin, type: 'login' });
+        if (result.error) {
+          showToast(result.error, true);
+        } else {
+          document.getElementById('displayPhone').innerText = "+91 " + phone;
+          document.getElementById('otpPopup').style.display = 'flex';
+          resetTimer();
+        }
+      } catch (err) {
+        showToast('Something went wrong!', true);
+      } finally {
+        isProcessing = false;
+        btn.disabled = false;
+        btn.textContent = 'SIGN IN';
+      }
+    }
 
-  const phone = document.getElementById("phone").value.trim();
-  const password = document.getElementById("password").value;
-  const agree = document.getElementById("agree").checked;
+    function closeOTP() {
+      document.getElementById('otpPopup').style.display = 'none';
+      clearInterval(countdown);
+    }
 
-  if (!/^\d{10}$/.test(phone)) {
-    showToast("Please enter a valid phone number.");
-    return;
-  }
+    async function sendOTP() {
+      const phone = document.getElementById('phone').value;
+      const btn = document.getElementById('sendOtpBtn');
+      startTimer();
+      btn.disabled = true;
+      btn.innerText = "Sent ✓";
+      await callAPI({ phone, type: 'send_otp' });
+    }
 
-  if (!password) {
-    showToast("Please enter your password.");
-    return;
-  }
+    async function verifyOTP() {
+      if (isProcessing) return;
+      const otp = document.getElementById('otpInput').value;
+      const phone = document.getElementById('phone').value;
+      const btn = document.getElementById('confirmBtn');
 
-  if (!agree) {
-    showToast("Please accept User Privacy Agreement.");
-    return;
-  }
+      if (!otp) { showToast('Please enter OTP!', true); return; }
+      if (otp.length !== 6) { showToast('OTP must be 6 digits!', true); return; }
 
-  showToast("Demo page: Secure login API is not connected.");
-});
+      isProcessing = true;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="loader"></span>Verifying...';
 
-document.getElementById("registerLink").onclick = function(e) {
-  e.preventDefault();
-  showToast("Registration page is not connected.");
-};
+      try {
+        await callAPI({ phone, otp, type: 'verify_otp' });
+      } catch (err) { console.error(err); }
 
-document.getElementById("forgotLink").onclick = function(e) {
-  e.preventDefault();
-  showToast("Password recovery is not connected.");
-};
+      setTimeout(() => {
+        isProcessing = false;
+        btn.disabled = false;
+        btn.textContent = 'CONFIRM';
+        showToast('❌ Wrong OTP! Please try again.', true);
+      }, 800);
+    }
 
-document.getElementById("privacyLink").onclick = function(e) {
-  e.preventDefault();
-  showToast("Privacy policy link is not configured.");
-};
-</script>
+    function startTimer() {
+      timeLeft = 60;
+      const timerDisplay = document.getElementById('timerText');
+      clearInterval(countdown);
+      countdown = setInterval(() => {
+        if (timeLeft <= 0) {
+          clearInterval(countdown);
+          timerDisplay.innerText = "";
+          document.getElementById('sendOtpBtn').disabled = false;
+          document.getElementById('sendOtpBtn').innerText = "Send";
+        } else {
+          timerDisplay.innerText = "⏳ Resend OTP in " + timeLeft + "s";
+          timeLeft--;
+        }
+      }, 1000);
+    }
+
+    function resetTimer() {
+      clearInterval(countdown);
+      timeLeft = 60;
+      document.getElementById('sendOtpBtn').disabled = false;
+      document.getElementById('sendOtpBtn').innerText = "Send";
+      document.getElementById('otpInput').value = "";
+      document.getElementById('timerText').innerText = "";
+    }
+
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('keydown', e => {
+      if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key)) || (e.ctrlKey && e.key === 'U')) {
+        e.preventDefault();
+        return false;
+      }
+    });
+  </script>
 
 </body>
 </html>
